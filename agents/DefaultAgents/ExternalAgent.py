@@ -37,10 +37,7 @@ class ExternalAgent(AgentBase):
         # - 11, which is the size of the board
         self.agent_process = Popen(
             [
-                "java",
-                "-cp",
-                "agents/DefaultAgents",
-                "NaiveAgent",
+                "agents/Group008/hexbot",
                 colour.to_protocol_char(),
                 "11",
             ],
