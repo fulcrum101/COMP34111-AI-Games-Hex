@@ -21,7 +21,8 @@ private:
         if ((this->turn == 2) && (rand() % 2 == 1))
         {
             opp(this->colour);
-            cout << "(-1,-1)" << std::endl;
+            cout << "-1,-1" << std::endl;
+            return;
         }
 
         string row;
@@ -70,7 +71,7 @@ private:
             command[i++] = arg;
         }
         string board = command[2];
-        int turn = stoi(command[3]);
+        this->turn = stoi(command[3]);
 
         if (command[0] == "START")
         {
@@ -84,6 +85,7 @@ private:
         else if (command[0] == "SWAP")
         {
             opp(this->colour);
+            makeMove(board);
         }
         else
             return false;
