@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "C/C++ Runner: Debug Session",
+      "type": "lldb",
+      "request": "launch",
+      "args": [],
+      "cwd": "/Users/fulcrum/Desktop/COMP34111-AI-Games-Hex/agents/Group008",
+      "program": "/Users/fulcrum/Desktop/COMP34111-AI-Games-Hex/agents/Group008/build/Debug/outDebug"
+    }
+  ]
+}

@@ -37,8 +37,8 @@ use to rebuild your code (see docs/GAME.md):
 docker build --target build -t hex-build .
 ```
 
-If you would like to use a different language or toolchain, speak to the course staff. 
-We will try to help, but cannot guarantee we are able to accommodate all requests. 
+If you would like to use a different language or toolchain, speak to the course staff.
+We will try to help, but cannot guarantee we are able to accommodate all requests.
 See [GAME.md](docs/GAME.md) for more detail.
 
 ## Run the container
@@ -61,7 +61,7 @@ Windows Command Prompt (cmd.exe):
 docker run -it --cpuset-cpus=0-7 --memory=16g --name hex -v "%cd%:/home/hex" hex bash
 ```
 
-`--cpuset-cpus=0-7` gives the container 8 virtual CPU cores. This is how many your bot will get during marking. 
+`--cpuset-cpus=0-7` gives the container 8 virtual CPU cores. This is how many your bot will get during marking.
 If your computer has fewer than 8 CPUs, leave the option out. 16 GB is for both bots of a game together (8 GB
 each).
 
