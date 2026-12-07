@@ -11,6 +11,7 @@ using namespace std;
 
 const double INFTY = numeric_limits<double>::infinity(); // so that a + infty = infty
 const int MAX_ITERATIONS_KIRCHOFF = 3012;
+const int MAX_DEPTH = 1;
 
 // I - Y coord, J - X coord
 const int CONST_NEIGHBOURS_I[] = {-1, -1, 0, 1, 1, 0}; // for iterating through neighbours
@@ -205,15 +206,81 @@ private:
             return 1e9;
         return log(ROpp / ROurs); // less resistance => better -> we are trying to minimise our resistance and maximise opponents => higher better
     }
+
+    double minimax(vector<string> board, vector<pair<int, int>> choices, char colour, int depth, double a, double b, bool isMaxing)
+    {
+        if (depth = MAX_DEPTH)
+        {
+            return calculateVoltageHeuristicNaive(board);
+        }
+
+        double best_val;
+        if (isMaxing)
+        {
+            best_val = -INFTY;
+            for (int i = 0; i < choices.size(); ++i)
+            {
+                auto c = choices[i];
+                int x = c.first;
+                int y = c.second;
+                board[x][y] = colour;
+                auto rest = choices;
+                rest.erase(rest.begin() + i);
+                double val = minimax(board, rest, oppOf(colour), ++depth, a, b, !isMaxing);
+                best_val = max(val, best_val);
+                a = max(best_val, a);
+                if (b <= a)
+                    break;
+            }
+            return best_val;
+        }
+        else
+        {
+            best_val = INFTY;
+            for (int i = 0; i < choices.size(); ++i)
+            {
+                auto c = choices[i];
+                int x = c.first;
+                int y = c.second;
+                board[x][y] = colour;
+                auto rest = choices;
+                rest.erase(rest.begin() + i);
+                double val = minimax(board, rest, oppOf(colour), ++depth, a, b, !isMaxing);
+                best_val = min(val, best_val);
+                b = min(best_val, b);
+                if (b <= a)
+                    break;
+            }
+            return best_val;
+        }
+    }
+
+    pair<double, pair<int, int>> getMove(vector<string> board, vector<pair<int, int>> choices, char colour, int depth, double a, double b, bool isMaxing)
+    {
+        double bestScore = -INFTY;
+        pair<int, int> bestMove = { -1, -1 };
+
+        for (int i = 0; i < choices.size(); ++i)
+        {
+            auto c = choices[i];
+            int x = c.first;
+            int y = c.second;
+            board[x][y] = colour;
+            auto rest = choices;
+            rest.erase(rest.begin() + i);
+            double val = minimax(board, rest, oppOf(colour), ++depth, a, b, !isMaxing);
+            if (val > bestScore)
+            {
+                bestScore = val;
+                bestMove = c;
+            }
+            board[x][y] = '0';
+        }
+        return { bestScore, bestMove };
+    }
+
     void makeMove(string boardIn)
     {
-        // if ((this->turn == 2) && (rand() % 2 == 1)) // swap with prob1/2
-        // {
-        //     opp(this->colour);
-        //     cout << "-1,-1" << std::endl;
-        //     return;
-        // }
-
         string row; // for reading in
         stringstream boardStream(boardIn);
         int i = 0;
@@ -240,35 +307,28 @@ private:
             }
         }
 
-        // Select and print
-        // if (this->board.size() > 0)
-        // {
-        //     int randind = rand() % choices.size();
-        //     pair<int, int> choice = choices[randind];
-        //     cout << pairToStr(choice) << std::endl;
-        // }
-
         vector<string> assumeBoard = this->board; // working copy we can change
-        double bestScore = -INFTY;
-        pair<int, int> bestMove = {-1, -1};
-        for (int i = 0; i < this->size; ++i)
-        {
-            for (int j = 0; j < this->size; ++j)
-            {
-                if (assumeBoard[i][j] != '0')
-                    continue;
-
-                assumeBoard[i][j] = this->colour;                           // place stone
-                double score = calculateVoltageHeuristicNaive(assumeBoard); // higher = better
-                if (score > bestScore)
-                {
-                    bestScore = score;
-                    bestMove = {i, j};
-                }
-                assumeBoard[i][j] = '0'; // undo
-            }
-        }
-        cout << pairToStr(bestMove) << std::endl;
+        auto res = getMove(assumeBoard, choices, this->colour, 0, -INFTY, INFTY, true);
+        //double bestScore = -INFTY;
+        //pair<int, int> bestMove = {-1, -1};
+        //for (int i = 0; i < this->size; ++i)
+        //{
+        //    for (int j = 0; j < this->size; ++j)
+        //    {
+        //        if (assumeBoard[i][j] != '0')
+        //            continue;
+        //
+        //        assumeBoard[i][j] = this->colour;                           // place stone
+        //        double score = calculateVoltageHeuristicNaive(assumeBoard); // higher = better
+        //        if (score > bestScore)
+        //        {
+        //            bestScore = score;
+        //            bestMove = {i, j};
+        //        }
+        //        assumeBoard[i][j] = '0'; // undo
+        //    }
+        //}
+        cout << pairToStr(res.second) << std::endl;
     }
 
     bool getCommand()
