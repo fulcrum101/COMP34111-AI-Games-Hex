@@ -607,7 +607,7 @@ private:
     {
         if (depth >= MAX_DEPTH)
         {
-            return calculateVoltageHeuristicNaive(board);
+            return calculateVoltageHeuristic(board);
         }
 
         double best_val;
@@ -715,7 +715,7 @@ private:
         //            continue;
         //
         //        assumeBoard[i][j] = this->colour;                           // place stone
-        //        double score = calculateVoltageHeuristicNaive(assumeBoard); // higher = better
+        //        double score = calculateVoltageHeuristic(assumeBoard); // higher = better
         //        if (score > bestScore)
         //        {
         //            bestScore = score;
