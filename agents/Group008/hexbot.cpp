@@ -362,7 +362,7 @@ private:
 
     double minimax(vector<string> board, vector<pair<int, int>> choices, char colour, int depth, double a, double b, bool isMaxing)
     {
-        if (depth = MAX_DEPTH)
+        if (depth >= MAX_DEPTH)
         {
             return calculateVoltageHeuristicNaive(board);
         }
@@ -408,7 +408,7 @@ private:
         }
     }
 
-    pair<double, pair<int, int>> getMove(vector<string> board, vector<pair<int, int>> choices, char colour, int depth, double a, double b, bool isMaxing)
+    pair<int, int> getMove(vector<string> board, vector<pair<int, int>> choices, char colour, int depth, double a, double b, bool isMaxing)
     {
         double bestScore = -INFTY;
         pair<int, int> bestMove = { -1, -1 };
@@ -429,7 +429,7 @@ private:
             }
             board[x][y] = '0';
         }
-        return { bestScore, bestMove };
+        return bestMove;
     }
 
     void makeMove(string boardIn)
@@ -461,7 +461,7 @@ private:
         }
 
         vector<string> assumeBoard = this->board; // working copy we can change
-        auto res = getMove(assumeBoard, choices, this->colour, 0, -INFTY, INFTY, true);
+        auto move = getMove(assumeBoard, choices, this->colour, 0, -INFTY, INFTY, true);
         //double bestScore = -INFTY;
         //pair<int, int> bestMove = {-1, -1};
         //for (int i = 0; i < this->size; ++i)
@@ -481,7 +481,7 @@ private:
         //        assumeBoard[i][j] = '0'; // undo
         //    }
         //}
-        cout << pairToStr(res.second) << std::endl;
+        cout << pairToStr(move) << std::endl;
     }
 
     bool getCommand()
