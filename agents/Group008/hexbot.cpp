@@ -9,11 +9,25 @@
 #include <set>
 #include <queue>
 #include <iterator>
+#include <chrono>    // measure time
+#include <bitset>
 
+using Carrier = std::bitset<121>;   // 11 x 11 cells
 using namespace std;
+
+// Optimisation Variables
+#ifndef BENCH_ENABLED
+#define BENCH_ENABLED 0
+#endif
+
+std::chrono::steady_clock::time_point start;
+std::chrono::steady_clock::time_point finish;
+int counter = 0;
+constexpr bool measure = BENCH_ENABLED;
 
 const int MAX_CARRIERS = 20;
 const int MAX_OR_RECURS = 4;
+const int MAX_CARRIER_SIZE = 6;
 
 const double INFTY = numeric_limits<double>::infinity(); // so that a + infty = infty
 const int MAX_ITERATIONS_KIRCHOFF = 3012;
@@ -38,7 +52,7 @@ struct connection
 {
     pair<int, int> e1;
     pair<int, int> e2; // both ends, in size x size coordinate system
-    set<int> carrier;
+    Carrier carrier;
     bool active; // is connection active or erased
     ConnectionType type;
 };
@@ -46,8 +60,8 @@ struct connection
 struct hSearchState
 {
     char colour;
-    vector<connection> allConnections; // all connections
-    vector<vector<int>> carrierByCell; // refer to connection id by element in a carrier
+   vector<connection> allConnections; // all connections
+  //  vector<vector<int>> carrierByCell; // refer to connection id by element in a carrier
     vector<vector<int>> VC;            // virtual connections with one of endpoints as [i][j] cell
     vector<vector<int>> VSC;           // virtual semi-connection with one of endpoints as [i][j] cell
     vector<int> queue;
@@ -78,31 +92,36 @@ private:
         return indConv(p.first, p.second);
     }
 
-    bool isSubset(const set<int> &A, const set<int> &B) // Check if A \subseteq B
-    {
-        return includes(B.begin(), B.end(), A.begin(), A.end());
-    }
+    //bool isSubset(const Carrier &A, const Carrier &B) // Check if A \subseteq B
+    //{
+     //   return includes(B.begin(), B.end(), A.begin(), A.end());
+    //}
 
     pair<int, int> otherEnd(const connection &c, pair<int, int> a) // get other end of connection
     {
         return (c.e1 == a) ? c.e2 : c.e1;
     }
 
-    bool isDisjoint(const set<int> &A, const set<int> &B) // check if to sets are disjoint
+    bool isDisjoint(const Carrier &A, const Carrier &B) // check if to sets are disjoint
     {
-        const set<int> &small = (A.size() < B.size()) ? A : B;
-        const set<int> &big = (A.size() < B.size()) ? B : A;
-        for (int x : small)
-        {
-            if ((big.count(x)) != 0) // there is element in smaller set such that it is present in a bigger one
-                return false;
-        }
-        return true;
+        //const Carrier &small = (A.count() < B.count()) ? A : B;
+        //const Carrier &big = (A.count() < B.count()) ? B : A;
+        //for (int x : small)
+        //{
+        //    if ((big.test(x))) // there is element in smaller set such that it is present in a bigger one
+        //        return false;
+        //}
+        //return true;
+        return (A & B).none();
     }
 
-    bool addConnection(hSearchState &state, pair<int, int> e1, pair<int, int> e2, const set<int> &carrier, bool isVC)
+    bool addConnection(hSearchState &state, pair<int, int> e1, pair<int, int> e2, const Carrier &carrier, bool isVC)
     {
+        if(carrier.count() > MAX_CARRIER_SIZE) {
+            return false;
+        }
         int newConnectionID = state.allConnections.size();
+        bool removedAny = false;
         if (isVC)
         {
             for (int i : state.VC[coordEncode(e1)]) // enough to iterate through only 1 enc
@@ -111,14 +130,22 @@ private:
                 if ((!conn.active) || (otherEnd(conn, e1) != e2))
                     continue; // skip if other end isnt the same
 
-                if (isSubset(conn.carrier, carrier))
+                if ((conn.carrier & ~carrier).none())
                 { // there exists more minimal VC connection
                     return false;
                 }
-                else if (isSubset(carrier, conn.carrier))
+                else if ((carrier & ~conn.carrier).none())
                 {                        // new VC has smaller carrier than previous BC
                     conn.active = false; // remove old connection
+                    removedAny = true;
                 }
+            }
+            // remove dead connections
+            if(removedAny){
+                auto &list = state.VC[coordEncode(e1)];
+                list.erase(std::remove_if(list.begin(), list.end(),
+                        [&](int id) { return !state.allConnections[id].active; }),
+                    list.end());
             }
             // add to VC
             state.VC[coordEncode(e1)].push_back(newConnectionID);
@@ -128,8 +155,10 @@ private:
             for (int i : state.VSC[coordEncode(e1)]) // enough to iterate through only 1 enc
             {
                 connection &conn = state.allConnections[i];
-                if ((conn.active) && (otherEnd(conn, e1) == e2) && (conn.carrier == carrier))
+                if ((conn.active) && (otherEnd(conn, e1) == e2) && (conn.carrier == carrier)) {
                     conn.active = false; // remove
+                    removedAny = true;
+                }
             }
         }
         else
@@ -140,22 +169,30 @@ private:
                 if ((!conn.active) || (otherEnd(conn, e1) != e2))
                     continue; // skip if other end isnt the same
 
-                if (isSubset(conn.carrier, carrier))
+                if ((conn.carrier & ~carrier).none())
                 { // there exists more minimal VC connection
                     return false;
                 }
-                else if (isSubset(carrier, conn.carrier))
+                else if ((carrier & ~conn.carrier).none())
                 {                        // new VC has smaller carrier than previous BC
                     conn.active = false; // remove old connection
+                    removedAny = true;
                 }
+            }
+            // remove dead connections
+            if(removedAny){
+                auto &list = state.VSC[coordEncode(e1)];
+                list.erase(std::remove_if(list.begin(), list.end(),
+                        [&](int id) { return !state.allConnections[id].active; }),
+                    list.end());
             }
             // add to VSC
             state.VSC[coordEncode(e1)].push_back(newConnectionID);
             state.VSC[coordEncode(e2)].push_back(newConnectionID);
         }
         state.allConnections.push_back({e1, e2, carrier, true, isVC ? VC : VSC}); // active by default
-        for (int cell : carrier)                                                  // add to connection lookup table by cell in a carrier
-            state.carrierByCell[cell].push_back(newConnectionID);
+        //for (int cell : carrier)                                                  // add to connection lookup table by cell in a carrier
+        //    state.carrierByCell[cell].push_back(newConnectionID);
 
         return true;
     }
@@ -171,22 +208,22 @@ private:
         return false;
     }
 
-    bool inCarrier(pair<int, int> p, const set<int> &c)
+    bool inCarrier(pair<int, int> p, const Carrier &c)
     {
-        return (!(p == EDGE1 || p == EDGE2) && c.count(indConv(p.first, p.second)) != 0);
+        return (!(p == EDGE1 || p == EDGE2) && c.test(indConv(p.first, p.second)));
     }
     void buildHState(hSearchState &hStateOurs, hSearchState &hStateOpp, vector<string> &assumeBoard)
     {
         hStateOurs.colour = this->colour;
         hStateOurs.allConnections.clear();
-        hStateOurs.carrierByCell.assign(this->size * this->size, {});
+      //  hStateOurs.carrierByCell.assign(this->size * this->size, {});
         hStateOurs.VC.assign(this->size * this->size + 2, {}); // +2 for EDGE1 and EDGE2
         hStateOurs.VSC.assign(this->size * this->size + 2, {});
         hStateOurs.queue.clear();
 
         hStateOpp.colour = oppOf(this->colour);
         hStateOpp.allConnections.clear();
-        hStateOpp.carrierByCell.assign(this->size * this->size, {});
+      //  hStateOpp.carrierByCell.assign(this->size * this->size, {});
         hStateOpp.VC.assign(this->size * this->size + 2, {}); // +2 for EDGE1 and EDGE2
         hStateOpp.VSC.assign(this->size * this->size + 2, {});
         hStateOpp.queue.clear();
@@ -253,7 +290,7 @@ private:
             connection conn = state.allConnections[ind];
             if (!conn.active)
                 continue;
-            const set<int> c1 = conn.carrier;
+            const Carrier c1 = conn.carrier;
             for (int end_no = 0; end_no < 2; ++end_no)
             { // we need to check new VCs
 
@@ -272,7 +309,10 @@ private:
                         continue;
 
                     pair<int, int> g2 = otherEnd(conn2, g); // get other end
-                    const set<int> &c2 = conn2.carrier;
+                    const Carrier &c2 = conn2.carrier;
+                    if(c2.count() + c1.count() > MAX_CARRIER_SIZE) {
+                        continue;
+                    }
 
                     if (g1 == g2) // same pair
                         continue;
@@ -283,8 +323,7 @@ private:
                     if (inCarrier(g2, c1) || inCarrier(g1, c2))
                         continue;
                     // Then apply AND deduction rule
-                    set<int> u = c1;
-                    u.insert(c2.begin(), c2.end()); // c_1 \cup c_2
+                    Carrier u = c1 | c2;   // c_1 \cup c_2
 
                     if ((g == EDGE1 || g == EDGE2) || (assumeBoard[g.first][g.second] == state.colour))
                     {
@@ -292,11 +331,11 @@ private:
                     }
                     else if (assumeBoard[g.first][g.second] == '0')
                     {
-                        u.insert(indConv(g.first, g.second)); // through empty g: VSC on c1 ∪ {g} ∪ c2
+                        u.set(indConv(g.first, g.second)); // through empty g: VSC on c1 ∪ {g} ∪ c2
                         int res = addConnection(state, g1, g2, u, false);
                         if (res)
                         {                        // if update was successful, apply OR and AND recursively
-                            vector<set<int>> SC; // the other active VSCs SC(g1, g2) - g2
+                            vector<Carrier> SC; // the other active VSCs SC(g1, g2) - g2
                             for (int ind3 : state.VSC[coordEncode(g1)])
                             {
                                 const connection &conn3 = state.allConnections[ind3];
@@ -311,7 +350,7 @@ private:
         }
     }
 
-    void applyORDeduction(hSearchState &state, const vector<set<int>> &SC, pair<int, int> g1, pair<int, int> g2, const set<int> &U, const set<int> &I, int recursiveCallNo)
+    void applyORDeduction(hSearchState &state, const vector<Carrier> &SC, pair<int, int> g1, pair<int, int> g2, const Carrier &U, const Carrier &I, int recursiveCallNo)
     {
         // U - union, I - intersection
         if (recursiveCallNo >= MAX_OR_RECURS)
@@ -319,24 +358,20 @@ private:
 
         for (int i = recursiveCallNo - 1; i < SC.size(); i++)
         {
-            set<int> sc1 = SC[i];
+            const Carrier &sc1 = SC[i];
 
-            set<int> u1 = U;
-            u1.insert(sc1.begin(), sc1.end()); // U \cup sc1
-
-            set<int> i1;
-            for (int x : I)
-                if (sc1.count(x) != 0)
-                    i1.insert(x); // I \cap sc1
-
-            if (i1.empty()) // OR deduction rule
-            {
-                addConnection(state, g1, g2, u1, true); // update C with u1
+            Carrier u1 = U | sc1;  
+            if(u1.count() > MAX_CARRIER_SIZE) {
+                continue;
             }
+            //u1.set(sc1.begin(), sc1.end()); // U \cup sc1
+
+            Carrier i1 = I & sc1;
+
+            if (i1.none())                         // OR deduction rule
+                addConnection(state, g1, g2, u1, true);
             else
-            {
                 applyORDeduction(state, SC, g1, g2, u1, i1, recursiveCallNo + 1);
-            }
         }
     }
 
@@ -398,6 +433,7 @@ private:
 
     double calculateVoltageHeuristic(vector<string> &assumeBoard, bool useHSearch = true) // higher value => better for us!
     {
+        if constexpr (measure) ++counter;
         // Physics: I - current, \phi - potentg1Indl, V=\phi_1 - \phi_2 - voltage , R - resistance
         // This heuristic calculates resistance in circuit (between edges that we need to connect) taking into the account empty cells and opponent cells
 
@@ -471,6 +507,93 @@ private:
 
         // Estimate electric potential of each cell using Kirchoff laws + Ohm law iteratively
         // Initg1Indl guess 0.5 (between \phi = 1 and \phi = 0 (circuit source & sink))
+        vector<vector<double>> invRSumOurs(this->size, vector<double>(this->size, 0.0));
+        vector<vector<double>> invRSumOpp(this->size, vector<double>(this->size, 0.0));
+        for (int i = 0; i < this->size; ++i)
+        {
+            for (int j = 0; j < this->size; ++j)
+            {
+                double sumOurs = 0.0; // \sum 1/R_i
+                double sumOpp = 0.0;
+
+
+                for (int neigh_ind = 0; neigh_ind < 6; ++neigh_ind)
+                { // iterate through neighbouring cells to add a wire
+                    neigh_i = i + CONST_NEIGHBOURS_I[neigh_ind];
+                    neigh_j = j + CONST_NEIGHBOURS_J[neigh_ind];
+                    if ((neigh_i >= 0) && (neigh_i < this->size) && (neigh_j >= 0) && (neigh_j < this->size))
+                    { // out of bounds check
+                        if (wireROurs[indConv(i, j)][indConv(neigh_i, neigh_j)] == -1)
+                            continue; // no wire between two cells (just sanity check)
+
+                        sumOurs += 1 / max(wireROurs[indConv(i, j)][indConv(neigh_i, neigh_j)], 1e-5); // avoid 1/0
+
+                        sumOpp += 1 / max(wireROpp[indConv(i, j)][indConv(neigh_i, neigh_j)], 1e-5);
+                    }
+                }
+
+                // Extra wires from H-search
+                int ind = indConv(i, j);
+                for (auto &e : extraOurs[ind])
+                {
+                    sumOurs += 1 / max(e.second, 1e-5);
+                }
+                for (auto &e : extraOpp[ind])
+                {
+                    sumOpp += 1 / max(e.second, 1e-5);
+                }
+                if (srcROurs[ind] != INFTY)
+                {
+                    sumOurs += 1 / max(srcROurs[ind], 1e-5);
+                }
+                if (sinkROurs[ind] != INFTY)
+                {
+                    sumOurs += 1 / max(sinkROurs[ind], 1e-5);
+                }
+                if (srcROpp[ind] != INFTY)
+                {
+                    sumOpp += 1 / max(srcROpp[ind], 1e-5);
+                }
+                if (sinkROpp[ind] != INFTY)
+                {
+                    sumOpp += 1 / max(sinkROpp[ind], 1e-5);
+                }
+
+                // Handle edges as cells
+                int posOurs = oursTopBottom ? i : j; // what axis we are interested to determine connection to the side
+                int posOpp = oursTopBottom ? j : i;
+
+                if (assumeBoard[i][j] != oppOf(this->colour))
+                { // connect either our colour cell or empty  cell
+                    if (posOurs == 0)
+                    {                                             // top or right respectively
+                        double invR = 1 / max(rOurs[i][j], 1e-5); // r_R (c_1, c_2) = r_R(c_1) + r_R(c_2) but edge is our colour, therefore add 0
+                        sumOurs += invR;
+                    }
+                    if (posOurs == this->size - 1)
+                    { // bottom or left respectively
+                        sumOurs += 1 / max(rOurs[i][j], 1e-5);
+                        // no weightSumOurs update as other edge is set with potentg1Indl 0
+                    }
+                }
+                if (assumeBoard[i][j] != this->colour)
+                { // the same thing as above for opponent
+                    if (posOpp == 0)
+                    {
+                        double invR = 1 / max(rOpp[i][j], 1e-5);
+                        sumOpp += invR;
+                    }
+                    if (posOpp == this->size - 1)
+                    {
+                        sumOpp += 1 / max(rOpp[i][j], 1e-5);
+                    }
+                }
+                invRSumOurs[i][j] = sumOurs;
+                invRSumOpp[i][j] = sumOpp;
+            }
+        }
+
+        
         vector<vector<double>> phiOurs(this->size, vector<double>(this->size, 0.5));
         vector<vector<double>> phiOpp(this->size, vector<double>(this->size, 0.5));
         for (int it = 0; it < MAX_ITERATIONS_KIRCHOFF; ++it)
@@ -480,8 +603,6 @@ private:
             {
                 for (int j = 0; j < this->size; ++j)
                 {
-                    double invRSumOurs = 0.0; // \sum 1/R_i
-                    double invRSumOpp = 0.0;
                     double weightSumOurs = 0.0; // \sum (1/R_i * \phi_i)
                     double weightSumOpp = 0.0;
 
@@ -494,10 +615,8 @@ private:
                             if (wireROurs[indConv(i, j)][indConv(neigh_i, neigh_j)] == -1)
                                 continue; // no wire between two cells (just sanity check)
 
-                            invRSumOurs += 1 / max(wireROurs[indConv(i, j)][indConv(neigh_i, neigh_j)], 1e-5); // avoid 1/0
                             weightSumOurs += 1 / max(wireROurs[indConv(i, j)][indConv(neigh_i, neigh_j)], 1e-5) * phiOurs[neigh_i][neigh_j];
 
-                            invRSumOpp += 1 / max(wireROpp[indConv(i, j)][indConv(neigh_i, neigh_j)], 1e-5);
                             weightSumOpp += 1 / max(wireROpp[indConv(i, j)][indConv(neigh_i, neigh_j)], 1e-5) * phiOpp[neigh_i][neigh_j];
                         }
                     }
@@ -506,32 +625,21 @@ private:
                     int ind = indConv(i, j);
                     for (auto &e : extraOurs[ind])
                     {
-                        invRSumOurs += 1 / max(e.second, 1e-5);
                         weightSumOurs += (1 / max(e.second, 1e-5)) * phiOurs[e.first / size][e.first % size];
                     }
                     for (auto &e : extraOpp[ind])
                     {
-                        invRSumOpp += 1 / max(e.second, 1e-5);
                         weightSumOpp += (1 / max(e.second, 1e-5)) * phiOpp[e.first / size][e.first % size];
                     }
                     if (srcROurs[ind] != INFTY)
                     {
-                        invRSumOurs += 1 / max(srcROurs[ind], 1e-5);
+                        
                         weightSumOurs += 1 / max(srcROurs[ind], 1e-5);
                     }
-                    if (sinkROurs[ind] != INFTY)
-                    {
-                        invRSumOurs += 1 / max(sinkROurs[ind], 1e-5);
-                    }
                     if (srcROpp[ind] != INFTY)
-                    {
-                        invRSumOpp += 1 / max(srcROpp[ind], 1e-5);
                         weightSumOpp += 1 / max(srcROpp[ind], 1e-5);
-                    }
-                    if (sinkROpp[ind] != INFTY)
-                    {
-                        invRSumOpp += 1 / max(sinkROpp[ind], 1e-5);
-                    }
+                 
+                   
 
                     // Handle edges as cells
                     int posOurs = oursTopBottom ? i : j; // what axis we are interested to determine connection to the side
@@ -542,34 +650,27 @@ private:
                         if (posOurs == 0)
                         {                                             // top or right respectively
                             double invR = 1 / max(rOurs[i][j], 1e-5); // r_R (c_1, c_2) = r_R(c_1) + r_R(c_2) but edge is our colour, therefore add 0
-                            invRSumOurs += invR;
+                            
                             weightSumOurs += invR * 1.0; // connected to our top edge => \phi = 1 of edge
                         }
-                        if (posOurs == this->size - 1)
-                        { // bottom or left respectively
-                            invRSumOurs += 1 / max(rOurs[i][j], 1e-5);
-                            // no weightSumOurs update as other edge is set with potentg1Indl 0
-                        }
+                     
                     }
                     if (assumeBoard[i][j] != this->colour)
                     { // the same thing as above for opponent
                         if (posOpp == 0)
                         {
                             double invR = 1 / max(rOpp[i][j], 1e-5);
-                            invRSumOpp += invR;
+                            
                             weightSumOpp += invR * 1.0; // connected to our top edge => \phi = 1 of edge
                         }
-                        if (posOpp == this->size - 1)
-                        {
-                            invRSumOpp += 1 / max(rOpp[i][j], 1e-5);
-                        }
+                       
                     }
 
                     // Calculate potentg1Indls
-                    if (invRSumOurs > 0) // update iff cell isnt isolated
-                        phiOurs[i][j] = weightSumOurs / invRSumOurs;
-                    if (invRSumOpp > 0)
-                        phiOpp[i][j] = weightSumOpp / invRSumOpp;
+                    if (invRSumOurs[i][j] > 0)
+                        phiOurs[i][j] = weightSumOurs / invRSumOurs[i][j];
+                    if (invRSumOpp[i][j] > 0)
+                        phiOpp[i][j] = weightSumOpp / invRSumOpp[i][j];
                 }
             }
         }
@@ -607,7 +708,7 @@ private:
     {
         if (depth >= MAX_DEPTH)
         {
-            return calculateVoltageHeuristic(board);
+            return calculateVoltageHeuristic(board, true);
         }
 
         double best_val;
@@ -704,7 +805,19 @@ private:
         }
 
         vector<string> assumeBoard = this->board; // working copy we can change
+        if constexpr (measure) {
+            counter = 0;
+            start = std::chrono::steady_clock::now();
+        }
         auto move = getMove(assumeBoard, choices, this->colour, 0, -INFTY, INFTY, true);
+        if constexpr (measure) {
+            finish = std::chrono::steady_clock::now();
+            std::chrono::duration<double> diff = finish - start;
+            std::cerr << "Time elapsed: " << diff.count() << " s\n"
+                    << "Evaluations: " << counter << "\n";
+            if (counter > 0)
+                std::cerr << "Time per evaluation: " << diff.count() / counter << " s\n";
+        }
         //double bestScore = -INFTY;
         //pair<int, int> bestMove = {-1, -1};
         //for (int i = 0; i < this->size; ++i)
@@ -807,5 +920,5 @@ int main(int argc, char *argv[])
     int insize = stoi(instrsize);
     HAgent agent(incolour, insize);
     agent.run();
-    return 1;
+    return 0;
 }
