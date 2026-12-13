@@ -64,3 +64,6 @@ python3 Hex.py -p2 "agents.DefaultAgents.ExternalAgent ExternalAgent" -p1 "agent
 python3 Hex.py -p1 "agents.DefaultAgents.ExternalAgent ExternalAgent" -p2 "agents.DefaultAgents.NaiveAgent NaiveAgent"
 python3 Hex.py -p1 "agents.DefaultAgents.ExternalAgent ExternalAgent" -p2 "agents.DefaultAgents.NaiveAgent NaiveAgent"
 exit
+sudo docker build --target build -t hex-build .
+sudo docker run --rm --cpuset-cpus=0-7 --memory=16g -v "$(pwd)":/home/hex hex-build bash agents/Group008/build.sh
+exit
