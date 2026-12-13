@@ -759,11 +759,11 @@ private:
         }
     }
 
-    double minimax(vector<string> board, vector<pair<int, int>> choices, char colour, int depth, double a, double b, bool isMaxing)
+    double minimax(vector<string> board, vector<pair<int, int>> choices, char colour, hSearchState ours, hSearchState opp, int depth, double a, double b, bool isMaxing)
     {
         if (depth >= MAX_DEPTH)
         {
-            return calculateVoltageHeuristic(board, true);
+            return calculateVoltageHeuristic(board, ours, opp);
         }
 
         double best_val;
@@ -772,13 +772,26 @@ private:
             best_val = -INFTY;
             for (int i = 0; i < choices.size(); ++i)
             {
+                // get move
                 auto c = choices[i];
                 int x = c.first;
                 int y = c.second;
+
+                // make move
                 board[x][y] = colour;
+
+                // remove from moves pool
                 auto rest = choices;
                 rest.erase(rest.begin() + i);
-                double val = minimax(board, rest, oppOf(colour), ++depth, a, b, !isMaxing);
+
+                // update hSearchState
+                hSearchState newOurs = ours;
+                hSearchState newOpp = opp;
+                updateConnections(newOurs, c, colour);
+                updateConnections(newOpp, c, oppOf(colour));
+
+                // calculate minimax for new state
+                double val = minimax(board, rest, oppOf(colour), newOurs, newOpp, ++depth, a, b, !isMaxing);
                 best_val = max(val, best_val);
                 a = max(best_val, a);
                 if (b <= a)
@@ -791,13 +804,26 @@ private:
             best_val = INFTY;
             for (int i = 0; i < choices.size(); ++i)
             {
+                // get move
                 auto c = choices[i];
                 int x = c.first;
                 int y = c.second;
+
+                // make move
                 board[x][y] = colour;
+
+                // remove from moves pool
                 auto rest = choices;
                 rest.erase(rest.begin() + i);
-                double val = minimax(board, rest, oppOf(colour), ++depth, a, b, !isMaxing);
+
+                // update hSearchState
+                hSearchState newOurs = ours;
+                hSearchState newOpp = opp;
+                updateConnections(newOurs, c, colour);
+                updateConnections(newOpp, c, oppOf(colour));
+
+                // calculate minimax for new state
+                double val = minimax(board, rest, oppOf(colour), newOurs, newOpp, ++depth, a, b, !isMaxing);
                 best_val = min(val, best_val);
                 b = min(best_val, b);
                 if (b <= a)
@@ -807,7 +833,7 @@ private:
         }
     }
 
-    pair<int, int> getMove(vector<string> board, vector<pair<int, int>> choices, char colour, int depth, double a, double b, bool isMaxing)
+    pair<int, int> getMove(vector<string> board, vector<pair<int, int>> choices, char colour, hSearchState ours, hSearchState opp, int depth, double a, double b, bool isMaxing)
     {
         double bestScore = -INFTY;
         pair<int, int> bestMove = {-1, -1};
@@ -817,10 +843,18 @@ private:
             auto c = choices[i];
             int x = c.first;
             int y = c.second;
+
             board[x][y] = colour;
+
             auto rest = choices;
             rest.erase(rest.begin() + i);
-            double val = minimax(board, rest, oppOf(colour), ++depth, a, b, !isMaxing);
+
+            hSearchState newOurs = ours;
+            hSearchState newOpp = opp;
+            updateConnections(newOurs, c, colour);
+            updateConnections(newOpp, c, oppOf(colour));
+
+            double val = minimax(board, rest, oppOf(colour), newOurs, newOpp, ++depth, a, b, !isMaxing);
             if (val > bestScore)
             {
                 bestScore = val;
@@ -865,7 +899,7 @@ private:
             counter = 0;
             start = std::chrono::steady_clock::now();
         }
-        auto move = getMove(assumeBoard, choices, this->colour, 0, -INFTY, INFTY, true);
+        auto move = getMove(assumeBoard, choices, this->colour, this->hStateOursCurrent, this->hStateOppsCurrent, 0, -INFTY, INFTY, true);
         if constexpr (measure)
         {
             finish = std::chrono::steady_clock::now();
@@ -875,25 +909,7 @@ private:
             if (counter > 0)
                 std::cerr << "Time per evaluation: " << diff.count() / counter << " s\n";
         }
-        // double bestScore = -INFTY;
-        // pair<int, int> bestMove = {-1, -1};
-        // for (int i = 0; i < this->size; ++i)
-        //{
-        //     for (int j = 0; j < this->size; ++j)
-        //     {
-        //         if (assumeBoard[i][j] != '0')
-        //             continue;
-        //
-        //         assumeBoard[i][j] = this->colour;                           // place stone
-        //         double score = calculateVoltageHeuristic(assumeBoard); // higher = better
-        //         if (score > bestScore)
-        //         {
-        //             bestScore = score;
-        //             bestMove = {i, j};
-        //         }
-        //         assumeBoard[i][j] = '0'; // undo
-        //     }
-        // }
+        
         cout << pairToStr(move) << std::endl;
     }
 
