@@ -11,6 +11,7 @@
 #include <iterator>
 #include <chrono> // measure time
 #include <bitset>
+#include <map>
 
 using Carrier = std::bitset<121>; // 11 x 11 cells
 using namespace std;
@@ -25,13 +26,14 @@ std::chrono::steady_clock::time_point finish;
 int counter = 0;
 constexpr bool measure = BENCH_ENABLED;
 
-const int MAX_CARRIERS = 20;
+const int MAX_K_CELLS_GLANCE = 4; // 11*11 = 121 cells max
+const int MAX_CARRIERS = 6;
 const int MAX_OR_RECURS = 4;
 const int MAX_CARRIER_SIZE = 6;
 
 const double INFTY = numeric_limits<double>::infinity(); // so that a + infty = infty
 const int MAX_ITERATIONS_KIRCHOFF = 3012;
-const int MAX_DEPTH = 1;
+const int MAX_DEPTH = 3;
 
 // I - Y coord, J - X coord
 const int CONST_NEIGHBOURS_I[] = {-1, -1, 0, 1, 1, 0}; // for iterating through neighbours
@@ -40,7 +42,7 @@ const int CONST_NEIGHBOURS_J[] = {0, 1, 1, 0, -1, -1};
 const pair<int, int> EDGE1 = {-1, -1}; // first edge:  top or left (source)
 const pair<int, int> EDGE2 = {-2, -2}; // second edge: bottom or right (sink)
 
-const double R_VC = 1.0;
+const double R_VC = 0.2;
 
 enum ConnectionType
 {
@@ -360,6 +362,7 @@ private:
                 }
             }
         }
+        state.queue.clear(); // reset queue
     }
 
     void applyORDeduction(hSearchState &state, const vector<Carrier> &SC, pair<int, int> g1, pair<int, int> g2, const Carrier &U, const Carrier &I, int recursiveCallNo)
@@ -717,14 +720,36 @@ private:
         return log(ROpp / ROurs); // less resistance => better -> we are trying to minimise our resistance and maximise opponents => higher better
     }
 
-    void updateConnections(hSearchState &state, pair<int, int> coord, char moveCol)
+    void updateConnections(hSearchState &state, pair<int, int> coord, char moveCol, vector<string> &assumeBoard)
     {
-        vector<int> memberConnections = state.carrierByCell[coordEncode(coord)];
 
-        if (state.colour == moveCol) // nothing changes if same colour fills
+        if (state.colour == moveCol)
+        {
+            // the only possible change is common end of two VCs is filled
+            // queue (possibly) relevant VCs that might be combined via AND deduction rule
+            // such that afterward runHState looks at them and does all necessary checks before adding them as new VC
+            for (int i : state.VC[coordEncode(coord)])
+            {
+                if (state.allConnections[i].active)
+                    state.queue.push_back(i);
+            }
+
+            runHState(state, assumeBoard);
             return;
+        }
 
-        // If cell is in VSC, remove VSC as no winning strategy anymore
+        // Remove any connection (VC or VSC) if opponent filled another end
+        for (int ind : state.VC[coordEncode(coord)])
+        {
+            state.allConnections[ind].active = false;
+        }
+        for (int ind : state.VSC[coordEncode(coord)])
+        {
+            state.allConnections[ind].active = false;
+        }
+
+        vector<int> memberConnections = state.carrierByCell[coordEncode(coord)];
+        // If cell is in VSC carrier, remove VSC as no winning strategy anymore
         bool removedAny = false;
         for (int i : memberConnections)
         {
@@ -757,23 +782,45 @@ private:
                 applyORDeduction(state, SC, conn.e1, conn.e2, rest, rest, 1);
             }
         }
+        runHState(state, assumeBoard);
     }
 
     double minimax(vector<string> board, vector<pair<int, int>> choices, char colour, hSearchState ours, hSearchState opp, int depth, double a, double b, bool isMaxing)
     {
         if (depth >= MAX_DEPTH)
-        {
             return calculateVoltageHeuristic(board, ours, opp);
+
+        // Run for every valid move (empty cell) at depth 1
+        multimap<double, pair<int, int>> scored;
+        for (auto c : choices)
+        {
+            board[c.first][c.second] = colour;
+            hSearchState o = ours, p = opp;
+            updateConnections(o, c, colour, board);
+            updateConnections(p, c, colour, board);
+            scored.insert({calculateVoltageHeuristic(board, o, p), c});
+            board[c.first][c.second] = '0';
         }
+
+        vector<pair<int, int>> topK; // get topK
+
+        // children would be leaves: their values are exactly these scores
+        if (depth + 1 >= MAX_DEPTH)
+            return isMaxing ? scored.rbegin()->first : scored.begin()->first;
 
         double best_val;
         if (isMaxing)
         {
+
+            int i = 0;
+            for (auto it = scored.rbegin(); it != scored.rend() && i < MAX_K_CELLS_GLANCE; ++it, ++i)
+                topK.push_back(it->second);
+
             best_val = -INFTY;
-            for (int i = 0; i < choices.size(); ++i)
+            for (auto c : topK)
             {
                 // get move
-                auto c = choices[i];
+                // auto c = choices[i];
                 int x = c.first;
                 int y = c.second;
 
@@ -782,16 +829,17 @@ private:
 
                 // remove from moves pool
                 auto rest = choices;
-                rest.erase(rest.begin() + i);
+                rest.erase(find(rest.begin(), rest.end(), c)); // rest.erase(rest.begin() + i);
 
                 // update hSearchState
                 hSearchState newOurs = ours;
                 hSearchState newOpp = opp;
-                updateConnections(newOurs, c, colour);
-                updateConnections(newOpp, c, oppOf(colour));
+                updateConnections(newOurs, c, colour, board);
+                updateConnections(newOpp, c, colour, board);
 
                 // calculate minimax for new state
-                double val = minimax(board, rest, oppOf(colour), newOurs, newOpp, ++depth, a, b, !isMaxing);
+                double val = minimax(board, rest, oppOf(colour), newOurs, newOpp, depth + 1, a, b, !isMaxing);
+                board[x][y] = '0'; // reset board back
                 best_val = max(val, best_val);
                 a = max(best_val, a);
                 if (b <= a)
@@ -801,11 +849,15 @@ private:
         }
         else
         {
+            int i = 0;
+            for (auto it = scored.begin(); it != scored.end() && i < MAX_K_CELLS_GLANCE; ++it, ++i) // reverse order (take bottom K)
+                topK.push_back(it->second);
+
             best_val = INFTY;
-            for (int i = 0; i < choices.size(); ++i)
+            for (auto c : topK)
             {
                 // get move
-                auto c = choices[i];
+                // auto c = choices[i];
                 int x = c.first;
                 int y = c.second;
 
@@ -814,16 +866,17 @@ private:
 
                 // remove from moves pool
                 auto rest = choices;
-                rest.erase(rest.begin() + i);
+                rest.erase(find(rest.begin(), rest.end(), c)); // rest.erase(rest.begin() + i);
 
                 // update hSearchState
                 hSearchState newOurs = ours;
                 hSearchState newOpp = opp;
-                updateConnections(newOurs, c, colour);
-                updateConnections(newOpp, c, oppOf(colour));
+                updateConnections(newOurs, c, colour, board);
+                updateConnections(newOpp, c, colour, board);
 
                 // calculate minimax for new state
-                double val = minimax(board, rest, oppOf(colour), newOurs, newOpp, ++depth, a, b, !isMaxing);
+                double val = minimax(board, rest, oppOf(colour), newOurs, newOpp, depth + 1, a, b, !isMaxing);
+                board[x][y] = '0'; // reset board back
                 best_val = min(val, best_val);
                 b = min(best_val, b);
                 if (b <= a)
@@ -838,9 +891,27 @@ private:
         double bestScore = -INFTY;
         pair<int, int> bestMove = {-1, -1};
 
-        for (int i = 0; i < choices.size(); ++i)
+        // Run heuristic for depth 1 for each cell and select top K
+        multimap<double, pair<int, int>> scored; // sorted ascending by score
+
+        for (auto c : choices)
         {
-            auto c = choices[i];
+            board[c.first][c.second] = colour;
+            hSearchState newOurs = ours;
+            hSearchState newOpp = opp;
+            updateConnections(newOurs, c, colour, board);
+            updateConnections(newOpp, c, colour, board);
+            scored.insert({calculateVoltageHeuristic(board, newOurs, newOpp), c});
+            board[c.first][c.second] = '0';
+        }
+        vector<pair<int, int>> topK; // get topK
+        int i = 0;
+        for (auto it = scored.rbegin(); it != scored.rend() && i < MAX_K_CELLS_GLANCE; ++it, ++i)
+            topK.push_back(it->second);
+
+        for (auto c : topK)
+        {
+            // auto c = choices[i];
             int x = c.first;
             int y = c.second;
 
@@ -851,10 +922,11 @@ private:
 
             hSearchState newOurs = ours;
             hSearchState newOpp = opp;
-            updateConnections(newOurs, c, colour);
-            updateConnections(newOpp, c, oppOf(colour));
+            updateConnections(newOurs, c, colour, board);
+            updateConnections(newOpp, c, colour, board);
 
-            double val = minimax(board, rest, oppOf(colour), newOurs, newOpp, ++depth, a, b, !isMaxing);
+            double val = minimax(board, rest, oppOf(colour), newOurs, newOpp, depth + 1, a, b, !isMaxing);
+            a = max(a, val);
             if (val > bestScore)
             {
                 bestScore = val;
@@ -865,21 +937,23 @@ private:
         return bestMove;
     }
 
-    void makeMove(string boardIn)
+    void makeMove() //(string boardIn)
     {
-        string row; // for reading in
-        stringstream boardStream(boardIn);
-        int i = 0;
-        while (getline(boardStream, row, ','))
-        {
-            if (row != board[i])
-            {
-                this->board[i] = row; // unsafe but faster
-            }
-            i += 1;
-        }
+        // Note: this->board is now changed inside applyStone
 
-        // Get vg1Indble moves
+        // string row; // for reading in
+        // stringstream boardStream(boardIn);
+        // int i = 0;
+        // while (getline(boardStream, row, ','))
+        // {
+        //     if (row != board[i])
+        //     {
+        //         this->board[i] = row; // unsafe but faster
+        //     }
+        //     i += 1;
+        // }
+
+        // Get eligible moves
         vector<pair<int, int>> choices;
 
         for (int i = 0; i < this->size; ++i)
@@ -900,6 +974,7 @@ private:
             start = std::chrono::steady_clock::now();
         }
         auto move = getMove(assumeBoard, choices, this->colour, this->hStateOursCurrent, this->hStateOppsCurrent, 0, -INFTY, INFTY, true);
+        applyStone(move, colour);
         if constexpr (measure)
         {
             finish = std::chrono::steady_clock::now();
@@ -909,8 +984,14 @@ private:
             if (counter > 0)
                 std::cerr << "Time per evaluation: " << diff.count() / counter << " s\n";
         }
-        
         cout << pairToStr(move) << std::endl;
+    }
+
+    void applyStone(pair<int, int> coord, char col) // update board and all connections correspondingly
+    {
+        this->board[coord.first][coord.second] = col;
+        updateConnections(this->hStateOursCurrent, coord, col, board);
+        updateConnections(this->hStateOppsCurrent, coord, col, board);
     }
 
     bool getCommand()
@@ -935,16 +1016,23 @@ private:
         if (command[0] == "START")
         {
             if (this->colour == 'R')
-                makeMove(boardIn);
+                makeMove(); //(boardIn);
         }
         else if (command[0] == "CHANGE")
         {
-            makeMove(boardIn);
+            int commaPos = command[1].find(','); // x and y of the opponent move is in command[1] written as "x,y"
+            int x = stoi(command[1].substr(0, commaPos));
+            int y = stoi(command[1].substr(commaPos + 1));
+            applyStone({x, y}, oppOf(this->colour)); // opponent made move by changing one cell
+            makeMove();
         }
         else if (command[0] == "SWAP")
         {
             opp(this->colour);
-            makeMove(boardIn);
+            buildHState(hStateOursCurrent, hStateOppsCurrent, board); // recalculate all connections as sides to connect change
+            runHState(hStateOursCurrent, board);
+            runHState(hStateOppsCurrent, board);
+            makeMove(); //(boardIn);
         }
         else
             return false;
