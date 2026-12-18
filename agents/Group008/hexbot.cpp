@@ -27,13 +27,13 @@ int counter = 0;
 constexpr bool measure = BENCH_ENABLED;
 
 const int MAX_K_CELLS_GLANCE = 4; // 11*11 = 121 cells max
-const int MAX_CARRIERS = 6;
+const int MAX_CARRIERS = 8;
 const int MAX_OR_RECURS = 4;
 const int MAX_CARRIER_SIZE = 6;
 
 const double INFTY = numeric_limits<double>::infinity(); // so that a + infty = infty
 const int MAX_ITERATIONS_KIRCHOFF = 3012;
-const int MAX_DEPTH = 3;
+const int MAX_DEPTH = 2;
 
 // I - Y coord, J - X coord
 const int CONST_NEIGHBOURS_I[] = {-1, -1, 0, 1, 1, 0}; // for iterating through neighbours
@@ -42,7 +42,7 @@ const int CONST_NEIGHBOURS_J[] = {0, 1, 1, 0, -1, -1};
 const pair<int, int> EDGE1 = {-1, -1}; // first edge:  top or left (source)
 const pair<int, int> EDGE2 = {-2, -2}; // second edge: bottom or right (sink)
 
-const int MIDTURN = 10;
+const int MIDTURN = 20;
 const vector<pair<int, int>> noSwap = {
     {0,0}, {0,1}, {0,2}, {0,3}, {0,4}, {0,5}, {0,6}, {0,7}, {0,8}, {0,9},
     {1,0}, {1,1}, {1,2}, {1,3}, {1,4}, {1,5}, {1,6}, {1,7}, {0,8},
@@ -803,7 +803,7 @@ private:
 
     double minimax(vector<string> board, vector<pair<int, int>> choices, char colour, hSearchState ours, hSearchState opp, int depth, double a, double b, bool isMaxing)
     {
-        if (this->turn <= MIDTURN && depth >= 1)
+        if (this->turn < MIDTURN && depth >= 1)
             return calculateVoltageHeuristic(board, ours, opp);
         if (depth >= MAX_DEPTH)
             return calculateVoltageHeuristic(board, ours, opp);
@@ -1013,7 +1013,7 @@ private:
         //    }
         //    return;
         //}
-        
+
         vector<pair<int, int>> choices; // store eligible moves
 
         // Check if our opponent has winning VC => strategy does not matter anymore, play by random within VC carrier and hope that opponent will make a mistake
@@ -1043,8 +1043,13 @@ private:
             for (int i = 0; i < size * size; ++i)
                 if (this->hStateOursCurrent.allConnections[res].carrier.test(i))
                     choices.push_back({i / size, i % size});
-
-            auto move = getMove(assumeBoard, choices, this->colour, this->hStateOursCurrent, this->hStateOppsCurrent, 0, -INFTY, INFTY, true);
+			
+			pair<int, int> move;
+			if ((choices.size() == 1) || (choices.size() == 2)){
+				move = choices.at(0);
+			} else {
+				move = getMove(assumeBoard, choices, this->colour, this->hStateOursCurrent, this->hStateOppsCurrent, 0, -INFTY, INFTY, true);
+			}
             applyStone(move, colour);
             cout << pairToStr(move) << std::endl;
             return;
@@ -1109,9 +1114,12 @@ private:
         if (command[0] == "START")
         {
             if (this->colour == 'R')
+            {
                 //applyStone({ 2, 1 }, this->colour);
                 makeMove(); //(boardIn);
                 //cout << pairToStr({ 2, 1 }) << endl;
+            }
+                
         }
         else if (command[0] == "CHANGE")
         {
