@@ -27,9 +27,9 @@ int counter = 0;
 constexpr bool measure = BENCH_ENABLED;
 
 const int MAX_K_CELLS_GLANCE = 4; // 11*11 = 121 cells max
-const int MAX_CARRIERS = 8;
+// const int MAX_CARRIERS = 8;
 const int MAX_OR_RECURS = 4;
-const int MAX_CARRIER_SIZE = 6;
+const int MAX_CARRIER_SIZE = 8;
 
 const double INFTY = numeric_limits<double>::infinity(); // so that a + infty = infty
 const int MAX_ITERATIONS_KIRCHOFF = 3012;
@@ -42,7 +42,7 @@ const int CONST_NEIGHBOURS_J[] = {0, 1, 1, 0, -1, -1};
 const pair<int, int> EDGE1 = {-1, -1}; // first edge:  top or left (source)
 const pair<int, int> EDGE2 = {-2, -2}; // second edge: bottom or right (sink)
 
-const int MIDTURN = 20;
+const int MIDTURN = 40;
 const vector<pair<int, int>> noSwap = {
     {0,0}, {0,1}, {0,2}, {0,3}, {0,4}, {0,5}, {0,6}, {0,7}, {0,8}, {0,9},
     {1,0}, {1,1}, {1,2}, {1,3}, {1,4}, {1,5}, {1,6}, {1,7}, {1,8},
@@ -741,7 +741,9 @@ private:
 
         if (state.colour == moveCol)
         {
-            // the only possible change is common end of two VCs is filled
+            for (int i : state.carrierByCell[coordEncode(coord)])
+				state.allConnections[i].carrier.reset(coordEncode(coord)); // reduce all carriers by that (only empty cells to remain)
+            // the only possible change in conenction type is common end of two VCs is filled
             // queue (possibly) relevant VCs that might be combined via AND deduction rule
             // such that afterward runHState looks at them and does all necessary checks before adding them as new VC
             for (int i : state.VC[coordEncode(coord)])
