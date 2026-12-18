@@ -741,8 +741,8 @@ private:
 
         if (state.colour == moveCol)
         {
-            for (int i : state.carrierByCell[coordEncode(coord)])
-				state.allConnections[i].carrier.reset(coordEncode(coord)); // reduce all carriers by that (only empty cells to remain)
+            //for (int i : state.carrierByCell[coordEncode(coord)])
+			//	state.allConnections[i].carrier.reset(coordEncode(coord)); // reduce all carriers by that (only empty cells to remain)
             // the only possible change in conenction type is common end of two VCs is filled
             // queue (possibly) relevant VCs that might be combined via AND deduction rule
             // such that afterward runHState looks at them and does all necessary checks before adding them as new VC
