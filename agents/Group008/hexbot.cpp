@@ -996,6 +996,23 @@ private:
                 return;
             }
         }
+
+        //if (this->turn == 3)
+        //{
+        //    auto oppMove = getOppFirstMove();
+        //    pair<int, int> centre = { 5, 5 };
+        //    if (oppMove != centre)
+        //    {
+        //        applyStone(centre, this->colour);
+        //        cout << pairToStr(centre) << endl;
+        //    }
+        //    else
+        //    {
+        //        applyStone({ 6, 7 }, this->colour);
+        //        cout << pairToStr({ 6, 7 }) << endl;
+        //    }
+        //    return;
+        //}
         
         vector<pair<int, int>> choices; // store eligible moves
 
@@ -1092,7 +1109,9 @@ private:
         if (command[0] == "START")
         {
             if (this->colour == 'R')
+                //applyStone({ 2, 1 }, this->colour);
                 makeMove(); //(boardIn);
+                //cout << pairToStr({ 2, 1 }) << endl;
         }
         else if (command[0] == "CHANGE")
         {
