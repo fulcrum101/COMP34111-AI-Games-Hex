@@ -68,6 +68,7 @@ struct hSearchState
     vector<vector<int>> VC;            // virtual connections with one of endpoints as [i][j] cell
     vector<vector<int>> VSC;           // virtual semi-connection with one of endpoints as [i][j] cell
     vector<int> queue;
+    int winningVC = -1; // -1 = no winning VC present
 };
 
 class HAgent
@@ -210,21 +211,25 @@ private:
         return true;
     }
 
-    bool hasWinningVC(const hSearchState &state) // check if both sides are connected
+    int hasWinningVC(const hSearchState &state) // check if both sides are connected
     {
+        if ((state.winningVC != -1) && (state.winningVC < state.allConnections.size()) && (state.allConnections[state.winningVC].active))
+            return state.winningVC;
+
         for (int i : state.VC[coordEncode(EDGE1)])
         {
-            const connection &c = state.allConnections[i];
-            if (c.active && otherEnd(c, EDGE1) == EDGE2)
-                return true;
+            const connection &conn = state.allConnections[i];
+            if (conn.active && otherEnd(conn, EDGE1) == EDGE2)
+                return conn.index;
         }
-        return false;
+        return -1; // false
     }
 
     bool inCarrier(pair<int, int> p, const Carrier &c)
     {
         return (!(p == EDGE1 || p == EDGE2) && c.test(indConv(p.first, p.second)));
     }
+
     void buildHState(hSearchState &hStateOurs, hSearchState &hStateOpp, vector<string> &assumeBoard)
     {
         hStateOurs.colour = this->colour;
@@ -233,6 +238,7 @@ private:
         hStateOurs.VC.assign(this->size * this->size + 2, {}); // +2 for EDGE1 and EDGE2
         hStateOurs.VSC.assign(this->size * this->size + 2, {});
         hStateOurs.queue.clear();
+        hStateOurs.winningVC = -1;
 
         hStateOpp.colour = oppOf(this->colour);
         hStateOpp.allConnections.clear();
@@ -240,6 +246,7 @@ private:
         hStateOpp.VC.assign(this->size * this->size + 2, {}); // +2 for EDGE1 and EDGE2
         hStateOpp.VSC.assign(this->size * this->size + 2, {});
         hStateOpp.queue.clear();
+        hStateOpp.winningVC = -1;
 
         bool topBottom = (this->colour == 'R');
 
@@ -888,9 +895,6 @@ private:
 
     pair<int, int> getMove(vector<string> board, vector<pair<int, int>> choices, char colour, hSearchState ours, hSearchState opp, int depth, double a, double b, bool isMaxing)
     {
-        double bestScore = -INFTY;
-        pair<int, int> bestMove = {-1, -1};
-
         // Run heuristic for depth 1 for each cell and select top K
         multimap<double, pair<int, int>> scored; // sorted ascending by score
 
@@ -909,6 +913,9 @@ private:
         for (auto it = scored.rbegin(); it != scored.rend() && i < MAX_K_CELLS_GLANCE; ++it, ++i)
             topK.push_back(it->second);
 
+        double bestScore = -INFTY;
+        pair<int, int> bestMove = topK[0];
+
         for (auto c : topK)
         {
             // auto c = choices[i];
@@ -918,7 +925,7 @@ private:
             board[x][y] = colour;
 
             auto rest = choices;
-            rest.erase(rest.begin() + i);
+            rest.erase(find(rest.begin(), rest.end(), c));
 
             hSearchState newOurs = ours;
             hSearchState newOpp = opp;
@@ -953,8 +960,41 @@ private:
         //     i += 1;
         // }
 
-        // Get eligible moves
-        vector<pair<int, int>> choices;
+        vector<pair<int, int>> choices; // store eligible moves
+
+        // Check if our opponent has winning VC => strategy does not matter anymore, play by random within VC carrier and hope that opponent will make a mistake
+        int res = hasWinningVC(this->hStateOppsCurrent);
+        if (res != -1)
+        {
+            this->hStateOppsCurrent.winningVC = res;
+            // chose random move within carrier (empty by the definition)
+            for (int i = 0; i < size * size; ++i)
+                if (this->hStateOppsCurrent.allConnections[res].carrier.test(i))
+                    choices.push_back({i / size, i % size});
+
+            pair<int, int> move = choices[rand() % choices.size()]; // pick randomly
+            applyStone(move, colour);                               // keep board and H-search states in sync
+            cout << pairToStr(move) << std::endl;
+            return;
+        }
+
+        vector<string> assumeBoard = this->board; // working copy we can change
+
+        // Check if we have winning VC => look only at its empty carrier and look at depth 3
+        res = hasWinningVC(this->hStateOursCurrent);
+        if (res != -1)
+        {
+            this->hStateOursCurrent.winningVC = res;
+            // chose within carrier (all cells are empty by the definition)
+            for (int i = 0; i < size * size; ++i)
+                if (this->hStateOursCurrent.allConnections[res].carrier.test(i))
+                    choices.push_back({i / size, i % size});
+
+            auto move = getMove(assumeBoard, choices, this->colour, this->hStateOursCurrent, this->hStateOppsCurrent, 0, -INFTY, INFTY, true);
+            applyStone(move, colour);
+            cout << pairToStr(move) << std::endl;
+            return;
+        }
 
         for (int i = 0; i < this->size; ++i)
         {
@@ -967,7 +1007,6 @@ private:
             }
         }
 
-        vector<string> assumeBoard = this->board; // working copy we can change
         if constexpr (measure)
         {
             counter = 0;
@@ -1029,9 +1068,10 @@ private:
         else if (command[0] == "SWAP")
         {
             opp(this->colour);
-            buildHState(hStateOursCurrent, hStateOppsCurrent, board); // recalculate all connections as sides to connect change
-            runHState(hStateOursCurrent, board);
-            runHState(hStateOppsCurrent, board);
+            swap(hStateOursCurrent, hStateOppsCurrent); // swap structures around
+            // buildHState(hStateOursCurrent, hStateOppsCurrent, board); // recalculate all connections as sides to connect change
+            // runHState(hStateOursCurrent, board);
+            // runHState(hStateOppsCurrent, board);
             makeMove(); //(boardIn);
         }
         else
