@@ -42,6 +42,15 @@ const int CONST_NEIGHBOURS_J[] = {0, 1, 1, 0, -1, -1};
 const pair<int, int> EDGE1 = {-1, -1}; // first edge:  top or left (source)
 const pair<int, int> EDGE2 = {-2, -2}; // second edge: bottom or right (sink)
 
+const int MIDTURN = 10;
+const vector<pair<int, int>> noSwap = {
+    {0,0}, {0,1}, {0,2}, {0,3}, {0,4}, {0,5}, {0,6}, {0,7}, {0,8}, {0,9},
+    {1,0}, {1,1}, {1,2}, {1,3}, {1,4}, {1,5}, {1,6}, {1,7}, {0,8},
+    {2,0}, {2,10},
+    {8,0}, {8,10},
+    {9,2}, {9,3}, {9,4}, {9,5}, {9,6}, {9,7}, {9,8}, {9,9}, {9,10},
+    {0,1}, {0,2}, {0,3}, {0,4}, {0,5}, {0,6}, {0,7}, {0,8}, {0,9}, {0,10} };
+
 const double R_VC = 0.2;
 
 enum ConnectionType
@@ -794,6 +803,8 @@ private:
 
     double minimax(vector<string> board, vector<pair<int, int>> choices, char colour, hSearchState ours, hSearchState opp, int depth, double a, double b, bool isMaxing)
     {
+        if (this->turn <= MIDTURN && depth >= 1)
+            return calculateVoltageHeuristic(board, ours, opp);
         if (depth >= MAX_DEPTH)
             return calculateVoltageHeuristic(board, ours, opp);
 
@@ -944,6 +955,19 @@ private:
         return bestMove;
     }
 
+    pair<int, int> getOppFirstMove()
+    {
+        for (int i = 0; i < this->size; ++i)
+        {
+            for (int j = 0; j < this->size; ++j)
+            {
+                if (this->board[i][j] == 'R')
+                    return { i, j };
+            }
+        }
+        return { -1, -1 };
+    }
+
     void makeMove() //(string boardIn)
     {
         // Note: this->board is now changed inside applyStone
@@ -960,6 +984,19 @@ private:
         //     i += 1;
         // }
 
+        if (this->turn == 2)
+        {
+            auto oppMove = getOppFirstMove();
+            auto it = find(noSwap.begin(), noSwap.end(), oppMove);
+            if (it != noSwap.end())
+            {
+                opp(this->colour);
+                swap(hStateOursCurrent, hStateOppsCurrent);
+                cout << pairToStr({ -1, -1 }) << endl;
+                return;
+            }
+        }
+        
         vector<pair<int, int>> choices; // store eligible moves
 
         // Check if our opponent has winning VC => strategy does not matter anymore, play by random within VC carrier and hope that opponent will make a mistake
